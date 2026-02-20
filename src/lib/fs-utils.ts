@@ -55,14 +55,15 @@ export async function walkDirectory(
           }
           await walk(fullPath);
         } else if (entry.isFile()) {
-          if (options.extensions) {
+          if (options.extensions && options.extensions.length > 0) {
             const ext = path.extname(entry.name);
             if (options.extensions.includes(ext)) {
               results.push(fullPath);
             }
-          } else {
+          } else if (!options.extensions) {
             results.push(fullPath);
           }
+          // extensions: [] means "no files" — used to collect directories only
         }
       }
     } catch (error) {
@@ -128,5 +129,5 @@ export async function writeFile(
 }
 
 export function getRelativePath(from: string, to: string): string {
-  return path.relative(from, to);
+  return path.relative(from, to).split(path.sep).join("/");
 }
