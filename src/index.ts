@@ -1,6 +1,22 @@
 #!/usr/bin/env node
 
 import { Command } from "commander";
+import { logger } from "./lib/logger.js";
+
+async function handleCommand(
+  commandPath: string,
+  options: unknown
+): Promise<void> {
+  try {
+    const { run } = await import(commandPath);
+    await run(options);
+  } catch (error) {
+    logger.error(
+      `Command failed: ${error instanceof Error ? error.message : "Unknown error"}`
+    );
+    process.exit(1);
+  }
+}
 
 const program = new Command();
 
@@ -15,8 +31,7 @@ program
   .option("-o, --output <path>", "Output file path", "README.md")
   .option("--dry-run", "Preview without writing to file")
   .action(async (options) => {
-    const { run } = await import("./commands/readme/index.js");
-    await run(options);
+    await handleCommand("./commands/readme/index.js", options);
   });
 
 program
@@ -25,8 +40,7 @@ program
   .option("-d, --dir <path>", "Directory to audit", ".")
   .option("--json", "Output results as JSON")
   .action(async (options) => {
-    const { run } = await import("./commands/audit/index.js");
-    await run(options);
+    await handleCommand("./commands/audit/index.js", options);
   });
 
 program
@@ -35,8 +49,7 @@ program
   .option("--force", "Overwrite existing config files")
   .option("--dry-run", "Preview without writing files")
   .action(async (options) => {
-    const { run } = await import("./commands/scaffold/index.js");
-    await run(options);
+    await handleCommand("./commands/scaffold/index.js", options);
   });
 
 program.parse();

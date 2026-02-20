@@ -1,5 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
+import { logger } from "./logger.js";
 
 export interface WalkOptions {
   ignore?: string[];
@@ -23,43 +24,65 @@ export async function walkDirectory(
 ): Promise<string[]> {
   const ignore = options.ignore ?? DEFAULT_IGNORE;
   const results: string[] = [];
+  const baseDir = await fs.promises.realpath(dir);
 
   async function walk(currentDir: string): Promise<void> {
-    const entries = await fs.promises.readdir(currentDir, {
-      withFileTypes: true,
-    });
+    try {
+      const entries = await fs.promises.readdir(currentDir, {
+        withFileTypes: true,
+      });
 
-    for (const entry of entries) {
-      if (ignore.includes(entry.name)) continue;
+      for (const entry of entries) {
+        if (ignore.includes(entry.name)) continue;
 
-      const fullPath = path.join(currentDir, entry.name);
+        const fullPath = path.join(currentDir, entry.name);
 
-      if (entry.isDirectory()) {
-        if (options.includeDirectories) {
-          results.push(fullPath);
+        // Protect against path traversal
+        try {
+          const realPath = await fs.promises.realpath(fullPath);
+          if (!realPath.startsWith(baseDir)) {
+            logger.warn(`Skipping path outside base directory: ${fullPath}`);
+            continue;
+          }
+        } catch {
+          // Broken symlink or inaccessible file - skip it
+          continue;
         }
-        await walk(fullPath);
-      } else if (entry.isFile()) {
-        if (options.extensions) {
-          const ext = path.extname(entry.name);
-          if (options.extensions.includes(ext)) {
+
+        if (entry.isDirectory()) {
+          if (options.includeDirectories) {
             results.push(fullPath);
           }
-        } else {
-          results.push(fullPath);
+          await walk(fullPath);
+        } else if (entry.isFile()) {
+          if (options.extensions) {
+            const ext = path.extname(entry.name);
+            if (options.extensions.includes(ext)) {
+              results.push(fullPath);
+            }
+          } else {
+            results.push(fullPath);
+          }
         }
       }
+    } catch (error) {
+      logger.warn(
+        `Cannot read directory ${currentDir}: ${error instanceof Error ? error.message : "Unknown error"}`
+      );
     }
   }
 
-  await walk(dir);
+  await walk(baseDir);
   return results;
 }
 
 export async function readFileContent(filePath: string): Promise<string | null> {
   try {
     return await fs.promises.readFile(filePath, "utf-8");
-  } catch {
+  } catch (error) {
+    logger.warn(
+      `Cannot read file ${filePath}: ${error instanceof Error ? error.message : "Unknown error"}`
+    );
     return null;
   }
 }
@@ -96,7 +119,10 @@ export async function writeFile(
     await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
     await fs.promises.writeFile(filePath, content, "utf-8");
     return true;
-  } catch {
+  } catch (error) {
+    logger.error(
+      `Cannot write file ${filePath}: ${error instanceof Error ? error.message : "Unknown error"}`
+    );
     return false;
   }
 }

@@ -38,12 +38,15 @@ export class Spinner {
   private frameIndex = 0;
   private interval: ReturnType<typeof setInterval> | null = null;
   private message: string;
+  private isRunning = false;
 
   constructor(message: string) {
     this.message = message;
   }
 
   start(): void {
+    if (this.isRunning) return;
+    this.isRunning = true;
     process.stdout.write(`${this.frames[0]} ${this.message}`);
     this.interval = setInterval(() => {
       this.frameIndex = (this.frameIndex + 1) % this.frames.length;
@@ -54,6 +57,8 @@ export class Spinner {
   }
 
   stop(finalMessage?: string): void {
+    if (!this.isRunning) return;
+    this.isRunning = false;
     if (this.interval) {
       clearInterval(this.interval);
       this.interval = null;
@@ -65,6 +70,8 @@ export class Spinner {
   }
 
   fail(errorMessage: string): void {
+    if (!this.isRunning) return;
+    this.isRunning = false;
     if (this.interval) {
       clearInterval(this.interval);
       this.interval = null;
