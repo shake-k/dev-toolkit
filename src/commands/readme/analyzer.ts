@@ -44,8 +44,10 @@ export async function analyzeProject(dir: string): Promise<ProjectAnalysis> {
   let packageJson: PackageJson;
   try {
     packageJson = JSON.parse(packageJsonContent);
-  } catch {
-    throw new Error("Invalid package.json - unable to parse JSON");
+  } catch (error) {
+    throw new Error(
+      `Invalid package.json - unable to parse JSON: ${error instanceof Error ? error.message : "Unknown error"}`
+    );
   }
 
   // Detect stack
@@ -138,6 +140,20 @@ async function extractPublicAPI(
   // Analyze the first entry point for public API
   const mainEntry = path.join(dir, entryPoints[0]);
 
+  // Path traversal protection: ensure entry point is within project directory
+  try {
+    const fs = await import("fs");
+    const realDir = await fs.promises.realpath(dir);
+    const realEntry = await fs.promises.realpath(mainEntry);
+    if (!realEntry.startsWith(realDir)) {
+      logger.warn(`Skipping entry point outside project directory: ${entryPoints[0]}`);
+      return [];
+    }
+  } catch {
+    // File doesn't exist or can't be resolved
+    return [];
+  }
+
   // Only analyze TypeScript/JavaScript files
   if (!/\.(ts|js|tsx|jsx)$/.test(mainEntry)) {
     return [];
@@ -181,28 +197,16 @@ async function detectTests(dir: string, stack: StackInfo): Promise<boolean> {
   // Has test framework detected
   if (stack.testFramework) return true;
 
-  // Look for test files
-  const testPatterns = [
-    "**/*.test.ts",
-    "**/*.test.js",
-    "**/*.spec.ts",
-    "**/*.spec.js",
-  ];
-
-  for (const pattern of testPatterns) {
-    try {
-      const files = await walkDirectory(dir, {
-        extensions: [".ts", ".js"],
-      });
-      if (files.some((f) => /\.(test|spec)\.[jt]sx?$/.test(f))) {
-        return true;
-      }
-    } catch {
-      // Ignore errors
-    }
+  // Look for test files - walk once and check for test patterns
+  try {
+    const files = await walkDirectory(dir, {
+      extensions: [".ts", ".js"],
+    });
+    return files.some((f) => /\.(test|spec)\.[jt]sx?$/.test(f));
+  } catch {
+    // Ignore errors and return false
+    return false;
   }
-
-  return false;
 }
 
 async function detectCI(dir: string): Promise<boolean> {

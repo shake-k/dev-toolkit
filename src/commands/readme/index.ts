@@ -9,6 +9,12 @@ interface ReadmeOptions {
 }
 
 export async function run(options: ReadmeOptions): Promise<void> {
+  // Validate output path
+  if (!options.dryRun && (!options.output || !options.output.trim())) {
+    logger.error("Output path cannot be empty");
+    process.exit(1);
+  }
+
   const spinner = new Spinner("Analyzing codebase...");
 
   try {

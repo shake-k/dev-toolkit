@@ -133,10 +133,21 @@ export const templates = {
 
   repository(repo: string): string {
     // Handle both string and object formats
-    let repoUrl = repo;
-    if (repo.startsWith("git+")) {
-      repoUrl = repo.replace("git+", "").replace(".git", "");
+    let repoUrl = repo.trim();
+
+    // Clean up git URL formats
+    if (repoUrl.startsWith("git+")) {
+      repoUrl = repoUrl.replace("git+", "");
     }
+    if (repoUrl.endsWith(".git")) {
+      repoUrl = repoUrl.replace(/\.git$/, "");
+    }
+
+    // Convert SSH format to HTTPS for markdown links
+    if (repoUrl.startsWith("git@github.com:")) {
+      repoUrl = repoUrl.replace("git@github.com:", "https://github.com/");
+    }
+
     return `\n## Repository\n\n[${repoUrl}](${repoUrl})\n`;
   },
 };
